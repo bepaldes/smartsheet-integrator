@@ -1,0 +1,32 @@
+{
+  "name": "smartsheet-integrator",
+  "version": "0.1.0",
+  "description": "Framework-agnostic Node.js library for Smartsheet OAuth and REST API, with integration recipes.",
+  "type": "module",
+  "main": "src/index.js",
+  "exports": {
+    ".": "./src/index.js"
+  },
+  "files": [
+    "src/"
+  ],
+  "scripts": {
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "echo \"oxlint not yet wired\"",
+    "pack": "npm pack --dry-run"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "smartsheet",
+    "oauth",
+    "api",
+    "integration"
+  ],
+  "license": "MIT",
+  "devDependencies": {
+    "vitest": "^3.2.0"
+  }
+}
