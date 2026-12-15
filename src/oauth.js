@@ -1,37 +1,13 @@
-/**
- * Smartsheet OAuth lifecycle helpers.
- * Pure functions for state signing/verification; thin fetch wrappers for token exchange.
- * Zero runtime dependencies — uses native fetch and node:crypto only.
- */
-
 import { createHmac, createHash, timingSafeEqual, randomBytes } from 'node:crypto';
+import { fetchWithTimeout } from './http.js';
 
-const STATE_TTL_MS = 10 * 60 * 1000; // 10 minutes
-const FETCH_TIMEOUT_MS = 30_000; // 30 seconds
+const STATE_TTL_MS = 10 * 60 * 1000;
 const SMARTSHEET_AUTH_URL = 'https://app.smartsheet.com/b/apps/authorize';
 const SMARTSHEET_TOKEN_URL = 'https://api.smartsheet.com/2.0/token';
 
 /**
- * Execute a fetch request with an AbortController timeout.
- * @param {string} url
- * @param {object} opts - Fetch options.
- * @returns {Promise<Response>}
- */
-async function fetchWithTimeout(url, opts) {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
-  try {
-    return await fetch(url, { ...opts, signal: controller.signal });
-  } finally {
-    clearTimeout(timer);
-  }
-}
-
-/**
  * Sign an OAuth state parameter with HMAC-SHA256.
  * Format: `<timestamp>:<nonce>:<mac>`
- * @param {string} secret - HMAC signing secret.
- * @returns {string} Signed state string.
  */
 export function signState(secret) {
   const timestamp = Date.now().toString();
@@ -43,12 +19,8 @@ export function signState(secret) {
 }
 
 /**
- * Verify a signed state parameter. Timing-safe MAC comparison.
- * Rejects stale states (>10 min) and tampered MACs.
- * @param {string} state - The state string to verify.
- * @param {string} secret - HMAC signing secret.
- * @returns {{ timestamp: number, nonce: string }} Parsed state on success.
- * @throws {Error} On invalid format, expired state, or MAC mismatch.
+ * Verify a signed state parameter using timing-safe MAC comparison.
+ * Rejects states older than 10 minutes or with invalid signatures.
  */
 export function verifyState(state, secret) {
   if (typeof state !== 'string') {
@@ -87,12 +59,7 @@ export function verifyState(state, secret) {
 
 /**
  * Build the Smartsheet authorization URL.
- * @param {object} opts
- * @param {string} opts.clientId
- * @param {string} opts.redirectUri
- * @param {string} opts.state - Pre-signed state from signState().
- * @param {string[]} [opts.scopes] - OAuth scopes. Defaults to READ_WRITE_SHEETS.
- * @returns {string} Fully-formed authorization URL.
+ * Omits the `scope` parameter when `scopes` is omitted or empty.
  */
 export function authorizeUrl({ clientId, redirectUri, state, scopes }) {
   const params = new URLSearchParams({
@@ -109,13 +76,7 @@ export function authorizeUrl({ clientId, redirectUri, state, scopes }) {
 
 /**
  * Exchange an authorization code for tokens.
- * Implements dual fallback: direct client_secret first, SHA256 hash fallback on 400/401.
- * @param {object} opts
- * @param {string} opts.code - Authorization code from callback.
- * @param {string} opts.clientId
- * @param {string} opts.clientSecret
- * @param {string} opts.redirectUri
- * @returns {Promise<{accessToken: string, refreshToken: string, expiresAt: number}>}
+ * Tries direct client_secret first, then falls back to SHA256(secret|code) hash on 400/401.
  */
 export async function exchangeCode({ code, clientId, clientSecret, redirectUri }) {
   const baseBody = {
@@ -125,14 +86,13 @@ export async function exchangeCode({ code, clientId, clientSecret, redirectUri }
     redirect_uri: redirectUri,
   };
 
-  // Attempt 1: direct client_secret
   let response = await fetchWithTimeout(SMARTSHEET_TOKEN_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ ...baseBody, client_secret: clientSecret }).toString(),
   });
 
-  // Attempt 2: SHA256(<secret>|<code>) fallback on 400/401
+  // Older Smartsheet integrations reject direct client_secret and require hash=SHA256(secret|code).
   if (response.status === 400 || response.status === 401) {
     const hash = createHash('sha256')
       .update(`${clientSecret}|${code}`)
@@ -141,7 +101,7 @@ export async function exchangeCode({ code, clientId, clientSecret, redirectUri }
     response = await fetchWithTimeout(SMARTSHEET_TOKEN_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ ...baseBody, client_secret: hash }).toString(),
+      body: new URLSearchParams({ ...baseBody, hash }).toString(),
     });
   }
 
@@ -159,12 +119,7 @@ export async function exchangeCode({ code, clientId, clientSecret, redirectUri }
 
 /**
  * Refresh an access token using a refresh token.
- * Implements dual fallback identical to exchangeCode.
- * @param {object} opts
- * @param {string} opts.refreshToken
- * @param {string} opts.clientId
- * @param {string} opts.clientSecret
- * @returns {Promise<{accessToken: string, refreshToken: string, expiresAt: number}>}
+ * Tries direct client_secret first, then falls back to SHA256(secret|refreshToken) hash on 400/401.
  */
 export async function refreshToken({ refreshToken: rt, clientId, clientSecret }) {
   const baseBody = {
@@ -173,14 +128,13 @@ export async function refreshToken({ refreshToken: rt, clientId, clientSecret })
     client_id: clientId,
   };
 
-  // Attempt 1: direct client_secret
   let response = await fetchWithTimeout(SMARTSHEET_TOKEN_URL, {
     method: 'POST',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ ...baseBody, client_secret: clientSecret }).toString(),
   });
 
-  // Attempt 2: SHA256(<secret>|<refreshToken>) fallback on 400/401
+  // Older Smartsheet integrations reject direct client_secret and require hash=SHA256(secret|refreshToken).
   if (response.status === 400 || response.status === 401) {
     const hash = createHash('sha256')
       .update(`${clientSecret}|${rt}`)
@@ -189,7 +143,7 @@ export async function refreshToken({ refreshToken: rt, clientId, clientSecret })
     response = await fetchWithTimeout(SMARTSHEET_TOKEN_URL, {
       method: 'POST',
       headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
-      body: new URLSearchParams({ ...baseBody, client_secret: hash }).toString(),
+      body: new URLSearchParams({ ...baseBody, hash }).toString(),
     });
   }
 

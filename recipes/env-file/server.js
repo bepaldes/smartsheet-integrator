@@ -21,7 +21,6 @@ const {
   PORT = 3000,
 } = process.env;
 
-// Start OAuth flow
 app.get('/auth', (_req, res) => {
   const state = signState(SMARTSHEET_STATE_SECRET);
   const url = authorizeUrl({
@@ -32,7 +31,6 @@ app.get('/auth', (_req, res) => {
   res.redirect(url);
 });
 
-// OAuth callback
 app.get('/callback', async (req, res) => {
   try {
     verifyState(req.query.state, SMARTSHEET_STATE_SECRET);
@@ -45,18 +43,16 @@ app.get('/callback', async (req, res) => {
     await store.set('default-user', tokens);
     res.send('Authorization successful. Tokens stored in memory.');
   } catch (err) {
-    console.error('OAuth callback error:', err);
+    console.error('OAuth callback error:', err.message);
     res.status(400).send('Authentication failed. Please try again.');
   }
 });
 
-// Fetch a sheet (demo endpoint)
 app.get('/sheet/:id', async (req, res) => {
   try {
     let tokens = await store.get('default-user');
     if (!tokens) return res.status(401).send('Not authenticated');
 
-    // Refresh if expired
     if (Date.now() >= tokens.expiresAt) {
       tokens = await refreshToken({
         refreshToken: tokens.refreshToken,
@@ -69,7 +65,7 @@ app.get('/sheet/:id', async (req, res) => {
     const sheet = await getSheet(tokens.accessToken, req.params.id);
     res.json(sheet);
   } catch (err) {
-    console.error('Sheet fetch error:', err);
+    console.error('Sheet fetch error:', err.message);
     res.status(500).send('An error occurred while fetching the sheet.');
   }
 });

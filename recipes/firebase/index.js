@@ -13,7 +13,13 @@ import {
 admin.initializeApp();
 const db = admin.firestore();
 
-// Firestore-backed TokenStore implementation
+const SECRETS = [
+  'SMARTSHEET_CLIENT_ID',
+  'SMARTSHEET_CLIENT_SECRET',
+  'SMARTSHEET_REDIRECT_URI',
+  'SMARTSHEET_STATE_SECRET',
+];
+
 class FirestoreTokenStore extends TokenStore {
   constructor(firestore) {
     super();
@@ -43,41 +49,34 @@ class FirestoreTokenStore extends TokenStore {
 
 const store = new FirestoreTokenStore(db);
 
-const SMARTSHEET_CLIENT_ID = process.env.SMARTSHEET_CLIENT_ID;
-const SMARTSHEET_CLIENT_SECRET = process.env.SMARTSHEET_CLIENT_SECRET;
-const SMARTSHEET_REDIRECT_URI = process.env.SMARTSHEET_REDIRECT_URI;
-const SMARTSHEET_STATE_SECRET = process.env.SMARTSHEET_STATE_SECRET;
-
-// OAuth entry point
-export const auth = onRequest(async (_req, res) => {
-  const state = signState(SMARTSHEET_STATE_SECRET);
+export const auth = onRequest({ secrets: SECRETS }, async (_req, res) => {
+  const state = signState(process.env.SMARTSHEET_STATE_SECRET);
   const url = authorizeUrl({
-    clientId: SMARTSHEET_CLIENT_ID,
-    redirectUri: SMARTSHEET_REDIRECT_URI,
+    clientId: process.env.SMARTSHEET_CLIENT_ID,
+    redirectUri: process.env.SMARTSHEET_REDIRECT_URI,
     state,
   });
   res.redirect(url);
 });
 
-// OAuth callback
-export const callback = onRequest(async (req, res) => {
+export const callback = onRequest({ secrets: SECRETS }, async (req, res) => {
   try {
-    verifyState(req.query.state, SMARTSHEET_STATE_SECRET);
+    verifyState(req.query.state, process.env.SMARTSHEET_STATE_SECRET);
     const tokens = await exchangeCode({
       code: req.query.code,
-      clientId: SMARTSHEET_CLIENT_ID,
-      clientSecret: SMARTSHEET_CLIENT_SECRET,
-      redirectUri: SMARTSHEET_REDIRECT_URI,
+      clientId: process.env.SMARTSHEET_CLIENT_ID,
+      clientSecret: process.env.SMARTSHEET_CLIENT_SECRET,
+      redirectUri: process.env.SMARTSHEET_REDIRECT_URI,
     });
     await store.set('default-user', tokens);
     res.send('Authorization successful. Tokens persisted to Firestore.');
   } catch (err) {
-    res.status(400).send(`Auth error: ${err.message}`);
+    console.error('OAuth callback error:', err.message);
+    res.status(400).send('Authentication failed. Please try again.');
   }
 });
 
-// Fetch a sheet (demo endpoint)
-export const sheet = onRequest(async (req, res) => {
+export const sheet = onRequest({ secrets: SECRETS }, async (req, res) => {
   try {
     const sheetId = req.query.id;
     if (!sheetId) return res.status(400).send('Missing id query parameter');
@@ -88,8 +87,8 @@ export const sheet = onRequest(async (req, res) => {
     if (Date.now() >= tokens.expiresAt) {
       tokens = await refreshToken({
         refreshToken: tokens.refreshToken,
-        clientId: SMARTSHEET_CLIENT_ID,
-        clientSecret: SMARTSHEET_CLIENT_SECRET,
+        clientId: process.env.SMARTSHEET_CLIENT_ID,
+        clientSecret: process.env.SMARTSHEET_CLIENT_SECRET,
       });
       await store.set('default-user', tokens);
     }
@@ -97,6 +96,7 @@ export const sheet = onRequest(async (req, res) => {
     const sheetData = await getSheet(tokens.accessToken, sheetId);
     res.json(sheetData);
   } catch (err) {
-    res.status(500).send(`Error: ${err.message}`);
+    console.error('Sheet fetch error:', err.message);
+    res.status(500).send('An error occurred while fetching the sheet.');
   }
 });

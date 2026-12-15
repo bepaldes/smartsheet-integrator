@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { describe, it, expect } from 'vitest';
 import { createHmac } from 'node:crypto';
 import { signState, verifyState, authorizeUrl } from '../src/oauth.js';
 
@@ -37,7 +37,7 @@ describe('signState / verifyState', () => {
   it('rejects tampered timestamp', () => {
     const state = signState(SECRET);
     const parts = state.split(':');
-    parts[0] = '9999999999999'; // far future — but MAC won't match
+    parts[0] = '9999999999999';
     const tampered = parts.join(':');
     expect(() => verifyState(tampered, SECRET)).toThrow(/verification failed/i);
   });
@@ -45,9 +45,7 @@ describe('signState / verifyState', () => {
   it('rejects expired state (>10 minutes)', () => {
     const state = signState(SECRET);
     const parts = state.split(':');
-    // Set timestamp to 11 minutes ago
     const expiredTs = (Date.now() - 11 * 60 * 1000).toString();
-    // Recompute MAC for the expired timestamp so format is valid but time check fails
     const mac = createHmac('sha256', SECRET)
       .update(`${expiredTs}:${parts[1]}`)
       .digest('hex');

@@ -1,6 +1,6 @@
-# smartsheet-integrator — Agent Skill
+# smartsheet-integrator Agent Skill
 
-Use this skill when integrating Smartsheet OAuth + REST API into a Node.js project, or when an agent needs to scaffold, extend, or debug a Smartsheet integration.
+Use this skill when integrating Smartsheet OAuth and REST API into a Node.js project, or when an agent needs to scaffold, extend, or debug a Smartsheet integration.
 
 ## When to load
 
@@ -21,17 +21,18 @@ Zero-dependency ESM modules for Smartsheet OAuth and REST API:
 | `api.js` | `getSheet`, `updateRows`, `listItems` | Thin fetch wrappers with ID validation and row capping. |
 | `validation.js` | `assertSmartsheetId`, `validateRows`, `MAX_ROWS` | Input guards. All IDs must be numeric strings. Rows capped at 500. |
 | `token-store.js` | `TokenStore` (abstract), `MemoryTokenStore` | Storage interface. Recipes implement concrete stores. |
-| `index.js` | Barrel re-export of all above | Single import point. |
+| `http.js` | `fetchWithTimeout` (internal) | Shared `fetch` wrapper with 30-second `AbortController` timeout. |
+| `index.js` | Barrel re-export of public API | Single import point. |
 
 ### Security invariants (non-negotiable)
 
 1. State is HMAC-SHA256 signed with `timingSafeEqual` comparison. Never `===` a MAC.
 2. State expires after 10 minutes. Reject stale states.
-3. Dual token-request fallback: direct `client_secret` first, SHA256(`<secret>|<code>`) hash on 400/401.
+3. Dual token-request fallback: direct `client_secret` first, `hash=SHA256(<secret>|<code>)` on 400 or 401.
 4. Every ID in a URL passes through `assertSmartsheetId`. No raw template-literal interpolation.
-5. Row payloads shape-checked and capped at `MAX_ROWS = 500`.
-6. Tokens never logged or returned in errors. Redact on output.
-7. All `fetch()` calls use `AbortController` with 30-second timeout.
+5. Row payloads are shape-checked and capped at `MAX_ROWS = 500`.
+6. Tokens are never logged or returned in errors.
+7. All `fetch()` calls use `AbortController` with a 30-second timeout.
 
 ### Recipes (`recipes/`)
 
@@ -67,11 +68,11 @@ Recipes are isolated. Never share files between recipes. Core `src/` stays vendo
 ## Testing
 
 ```bash
-npm test            # Vitest — 24 pure-function tests (oauth + validation)
+npm test            # Vitest: 24 pure-function tests (oauth + validation)
 npm pack --dry-run  # Verify publishable tarball
 ```
 
-No HTTP mocking. No dev servers. Tests cover signState/verifyState round-trip, expiry, tampering, authorizeUrl construction, assertSmartsheetId, validateRows edge cases, and MAX_ROWS cap.
+No HTTP mocking. No dev servers. Tests cover `signState`/`verifyState` round-trip, expiry, tampering, `authorizeUrl` construction, `assertSmartsheetId`, `validateRows` edge cases, and `MAX_ROWS` cap.
 
 ## Constraints
 

@@ -22,13 +22,11 @@ const {
   PORT = 3000,
 } = process.env;
 
-// Initialize SQLite and create schema
 const db = new Database('tokens.db');
 db.pragma('journal_mode = WAL');
 const schema = fs.readFileSync(new URL('./schema.sql', import.meta.url), 'utf8');
 db.exec(schema);
 
-// SQLite-backed TokenStore implementation
 class SqliteTokenStore extends TokenStore {
   constructor(database) {
     super();
@@ -57,7 +55,6 @@ class SqliteTokenStore extends TokenStore {
 
 const store = new SqliteTokenStore(db);
 
-// Start OAuth flow
 app.get('/auth', (_req, res) => {
   const state = signState(SMARTSHEET_STATE_SECRET);
   const url = authorizeUrl({
@@ -68,7 +65,6 @@ app.get('/auth', (_req, res) => {
   res.redirect(url);
 });
 
-// OAuth callback
 app.get('/callback', async (req, res) => {
   try {
     verifyState(req.query.state, SMARTSHEET_STATE_SECRET);
@@ -81,11 +77,11 @@ app.get('/callback', async (req, res) => {
     await store.set('default-user', tokens);
     res.send('Authorization successful. Tokens persisted to SQLite.');
   } catch (err) {
-    res.status(400).send(`Auth error: ${err.message}`);
+    console.error('OAuth callback error:', err.message);
+    res.status(400).send('Authentication failed. Please try again.');
   }
 });
 
-// Fetch a sheet (demo endpoint)
 app.get('/sheet/:id', async (req, res) => {
   try {
     let tokens = await store.get('default-user');
@@ -103,7 +99,8 @@ app.get('/sheet/:id', async (req, res) => {
     const sheet = await getSheet(tokens.accessToken, req.params.id);
     res.json(sheet);
   } catch (err) {
-    res.status(500).send(`Error: ${err.message}`);
+    console.error('Sheet fetch error:', err.message);
+    res.status(500).send('An error occurred while fetching the sheet.');
   }
 });
 

@@ -1,5 +1,0 @@
-SMARTSHEET_CLIENT_ID=your_client_id
-SMARTSHEET_CLIENT_SECRET=your_client_secret
-SMARTSHEET_REDIRECT_URI=http://localhost:3000/callback
-SMARTSHEET_STATE_SECRET=a-random-secret-for-hmac-signing
-PORT=3000

@@ -1,4 +1,4 @@
-# Integration Guide — Choosing Your Pattern
+# Integration Guide: Choosing Your Pattern
 
 This guide helps you decide how to integrate `smartsheet-integrator` into your application.
 
@@ -6,12 +6,12 @@ This guide helps you decide how to integrate `smartsheet-integrator` into your a
 
 ```
 Do you need persistent token storage?
-├── No → Use MemoryTokenStore (env-file recipe)
+├── No -> Use MemoryTokenStore (env-file recipe)
 └── Yes
-    ├── Already on Firebase/GCP? → Firestore recipe
-    ├── Already on Supabase? → Supabase recipe
-    ├── Have Postgres infrastructure? → Postgres recipe
-    └── Single-server / embedded? → SQLite recipe
+    ├── Already on Firebase/GCP? -> Firestore recipe
+    ├── Already on Supabase? -> Supabase recipe
+    ├── Have Postgres infrastructure? -> Postgres recipe
+    └── Single-server / embedded? -> SQLite recipe
 ```
 
 ## Core Library Usage
@@ -28,12 +28,12 @@ import {
 
 ### OAuth Flow
 
-1. **Generate signed state** before redirecting to Smartsheet:
+1. Generate signed state before redirecting to Smartsheet:
    ```js
    const state = signState(process.env.SMARTSHEET_STATE_SECRET);
    ```
 
-2. **Build authorization URL** and redirect the user:
+2. Build the authorization URL and redirect the user:
    ```js
    const url = authorizeUrl({
      clientId: process.env.SMARTSHEET_CLIENT_ID,
@@ -43,7 +43,7 @@ import {
    res.redirect(url);
    ```
 
-3. **Verify state and exchange code** in your callback handler:
+3. Verify state and exchange the code in your callback handler:
    ```js
    verifyState(req.query.state, process.env.SMARTSHEET_STATE_SECRET);
    const tokens = await exchangeCode({
@@ -55,7 +55,7 @@ import {
    await store.set(userId, tokens);
    ```
 
-4. **Refresh expired tokens** before API calls:
+4. Refresh expired tokens before API calls:
    ```js
    if (Date.now() >= tokens.expiresAt) {
      tokens = await refreshToken({
@@ -69,7 +69,7 @@ import {
 
 ### Token Store Interface
 
-Implement `TokenStore` for your storage backend:
+Extend `TokenStore` for your storage backend:
 
 ```js
 import { TokenStore } from 'smartsheet-integrator';
@@ -85,19 +85,19 @@ See each recipe's source for concrete implementations.
 
 ## Security Checklist
 
-- [ ] `SMARTSHEET_STATE_SECRET` is a cryptographically random string (≥32 bytes).
+- [ ] `SMARTSHEET_STATE_SECRET` is a cryptographically random string (>= 32 bytes).
 - [ ] State is verified with `verifyState()` before every token exchange.
 - [ ] Tokens are never logged, returned in error responses, or exposed to clients.
-- [ ] Token refresh happens inside a transactional boundary when using a DB store.
-- [ ] All sheet/folder/workspace IDs pass through `assertSmartsheetId()` before URL interpolation.
+- [ ] Concurrent token refreshes for the same user are serialized or handle rotation races.
+- [ ] All sheet, folder, and workspace IDs pass through `assertSmartsheetId()` before URL interpolation.
 - [ ] Row payloads are validated with `validateRows()` before sending to the API.
 
 ## Common Pitfalls
 
 | Symptom | Cause | Fix |
 |---------|-------|-----|
-| "State verification failed" | Secret mismatch or state >10 min old | Use same secret for sign/verify; restart flow |
+| "State verification failed" | Secret mismatch or state > 10 min old | Use the same secret for sign and verify; restart the flow |
 | "invalid_grant" on exchange | Code expired or already used | Authorization codes are single-use; re-authorize |
-| 401 on API call after refresh | Refresh token rotated but not persisted | Always `store.set()` after `refreshToken()` |
-| "rows exceeds maximum of 500" | Batch too large | Split into chunks ≤500 rows |
+| 401 on API call after refresh | Refresh token rotated but not persisted | Always call `store.set()` after `refreshToken()` |
+| "rows exceeds maximum of 500" | Batch too large | Split into chunks <= 500 rows |
 | "ID must be a numeric string" | Non-numeric ID passed to API | Validate input; Smartsheet IDs are always numeric strings |

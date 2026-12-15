@@ -1,18 +1,5 @@
-/**
- * Input validation for Smartsheet IDs and row payloads.
- * Pure functions — no I/O, no dependencies.
- */
-
-/** Maximum rows allowed in a single updateRows call. */
 export const MAX_ROWS = 500;
 
-/**
- * Assert that a value is a valid Smartsheet ID (numeric string).
- * Throws if invalid. Returns the validated ID.
- * @param {unknown} id
- * @param {string} [label] - Name used in error messages.
- * @returns {string}
- */
 export function assertSmartsheetId(id, label = 'ID') {
   if (typeof id !== 'string' || !/^\d+$/.test(id)) {
     throw new Error(`${label} must be a numeric string, got: ${typeof id === 'string' ? `"${id}"` : String(id)}`);
@@ -20,12 +7,6 @@ export function assertSmartsheetId(id, label = 'ID') {
   return id;
 }
 
-/**
- * Validate an array of row objects before sending to Smartsheet.
- * Checks shape and enforces MAX_ROWS cap.
- * @param {unknown[]} rows
- * @returns {object[]} The validated rows (same reference).
- */
 export function validateRows(rows) {
   if (!Array.isArray(rows)) {
     throw new Error('rows must be an array');
